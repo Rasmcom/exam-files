@@ -14,7 +14,9 @@
 - عرض شبكي وجدولي، وبحث، ومفضلة، وأرشيف، وسلة محذوفات واستعادة.
 - تنزيل آمن عبر رابط موقّع مؤقت لمدة 60 ثانية.
 - سجل عمليات للرفع والتنزيل والحذف والاستعادة والمفضلة.
-- قاعدة بيانات PostgreSQL وحاوية ملفات خاصة عبر Supabase.
+- قاعدة بيانات PostgreSQL عبر Supabase.
+- حفظ الملفات الجديدة في **قوقل درايف الخاص بالمدرسة** (15 جيجابايت مجانًا) بدل مساحة Supabase المحدودة، مع بقاء الملفات القديمة في Supabase Storage.
+- استدعاء يومي تلقائي يمنع توقف مشروع Supabase المجاني بعد أسبوع بلا نشاط.
 - سياسات Row Level Security تحصر البيانات والملفات في حساب المالك المسجل فقط، مع قيد قاعدة بيانات يمنع تسجيل مالك ثانٍ.
 - وضع معاينة محلي لتجربة الواجهة دون اتصال بقاعدة البيانات.
 
@@ -101,10 +103,27 @@ VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 VITE_STORAGE_BUCKET=exam-files
 VITE_OWNER_EMAIL=owner@example.com
+VITE_GOOGLE_CLIENT_ID=XXXXXXXX.apps.googleusercontent.com
 VITE_DEMO_MODE=false
 ```
 
-### 5. البناء
+### 5. ربط قوقل درايف
+
+الملفات الجديدة تُرفع إلى قوقل درايف الخاص بالمدرسة داخل مجلد «سحابة أعمال الاختبارات» مرتبًا حسب العام والفصل والتبويب. المنصة تطلب صلاحية `drive.file` فقط، فلا ترى إلا الملفات التي رفعتها هي.
+
+1. افتح [Google Cloud Console](https://console.cloud.google.com/) وأنشئ مشروعًا جديدًا.
+2. من **APIs & Services → Library** فعّل **Google Drive API**.
+3. من **Google Auth Platform** (أو OAuth consent screen): نوع المستخدم External، اسم التطبيق «سحابة أعمال الاختبارات»، ثم انشره (**Publish app**).
+4. من **Clients → Create client**: النوع Web application، وأضف في **Authorized JavaScript origins**:
+   - `https://exam-files-five.vercel.app`
+   - `http://localhost:5173` (للتجربة المحلية)
+5. انسخ الـ Client ID وضعه في `VITE_GOOGLE_CLIENT_ID` على Vercel، ثم أعد النشر.
+
+أول رفع بعد التفعيل يفتح نافذة قوقل لاختيار حساب المدرسة، ويُحفظ هذا الحساب في بيانات حساب المالك؛ أي محاولة لاحقة بحساب مختلف تُرفض حتى لا تتوزع الملفات على أكثر من درايف. يمكن فصل الحساب أو ربطه من صفحة **الإعدادات**.
+
+إذا تُرك `VITE_GOOGLE_CLIENT_ID` فارغًا تعمل المنصة كما كانت وترفع الملفات إلى Supabase Storage.
+
+### 6. البناء
 
 ```bash
 npm install
@@ -124,6 +143,8 @@ Output directory: dist
 ```
 
 أضف متغيرات `VITE_*` في إعدادات منصة النشر، ولا تضف `SUPABASE_SERVICE_ROLE_KEY` مطلقًا.
+
+على Vercel يعمل `api/keepalive.js` يوميًا عبر Cron (معرّف في `vercel.json`) ويستعلم من قاعدة البيانات بمفتاح anon، فلا يتوقف مشروع Supabase المجاني بسبب عدم النشاط.
 
 ## بنية الملفات
 

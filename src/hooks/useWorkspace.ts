@@ -3,6 +3,19 @@ import toast from 'react-hot-toast'
 import { ACCEPTED_EXTENSIONS, DEMO_MODE, MAX_FILE_SIZE, STORAGE_BUCKET } from '../lib/constants'
 import { demoWorkspace } from '../lib/demo'
 import { getExtension, safeFileName } from '../lib/format'
+import {
+  DRIVE_PATH_PREFIX,
+  DriveError,
+  connectDrive,
+  deleteDriveFile,
+  downloadFileFromDrive,
+  driveErrorMessage,
+  driveFileIdFromPath,
+  isDriveConfigured,
+  isDrivePath,
+  refreshDriveQuota,
+  uploadFileToDrive,
+} from '../lib/googleDrive'
 import { supabase } from '../lib/supabase'
 import type {
   AcademicYear,
@@ -41,6 +54,25 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 function resolveMimeType(file: File, extension: string): string {
   return MIME_BY_EXTENSION[extension] || file.type || 'application/octet-stream'
+}
+
+// أخطاء تعني أن بقية الملفات ستفشل أيضًا، فلا داعي لمواصلة الرفع.
+const BLOCKING_DRIVE_ERRORS = new Set([
+  'not_configured',
+  'popup_closed',
+  'popup_blocked',
+  'access_denied',
+  'wrong_account',
+  'quota',
+  'expired',
+])
+
+function triggerDownload(href: string, fileName: string) {
+  const anchor = window.document.createElement('a')
+  anchor.href = href
+  anchor.download = fileName
+  anchor.rel = 'noopener'
+  anchor.click()
 }
 
 function storageUploadErrorMessage(message: string): string {
@@ -259,6 +291,37 @@ export function useWorkspace() {
     return data as FolderRecord
   }, [user, workspace.folders])
 
+  const driveFolderPath = useCallback((location: {
+    academicYearId: string
+    semesterId: string
+    tabId: string
+    folderId: string | null
+  }): string[] => {
+    const year = workspace.years.find((item) => item.id === location.academicYearId)
+    const semester = workspace.semesters.find((item) => item.id === location.semesterId)
+    const tab = workspace.tabs.find((item) => item.id === location.tabId)
+
+    // المجلدات داخل المنصة قد تكون متداخلة، فنبني السلسلة من الأعلى إلى الأسفل.
+    const folderChain: string[] = []
+    const visited = new Set<string>()
+    let folder = location.folderId
+      ? workspace.folders.find((item) => item.id === location.folderId)
+      : undefined
+    while (folder && !visited.has(folder.id)) {
+      visited.add(folder.id)
+      folderChain.unshift(folder.name)
+      const parentId = folder.parent_id
+      folder = parentId ? workspace.folders.find((item) => item.id === parentId) : undefined
+    }
+
+    return [
+      year?.label ?? 'عام دراسي',
+      semester?.name ?? 'فصل دراسي',
+      tab?.name ?? 'تبويب',
+      ...folderChain,
+    ]
+  }, [workspace.folders, workspace.semesters, workspace.tabs, workspace.years])
+
   const uploadFiles = useCallback(async (
     files: File[],
     location: {
@@ -269,6 +332,20 @@ export function useWorkspace() {
     },
   ) => {
     if (!user || files.length === 0) return
+
+    const useDrive = isDriveConfigured
+    if (useDrive) {
+      // يُستدعى مباشرة بعد ضغط زر الرفع حتى تفتح نافذة قوقل دون أن يمنعها المتصفح.
+      try {
+        await connectDrive()
+      } catch (driveError) {
+        console.error('Google Drive connection failed', driveError)
+        toast.error(driveErrorMessage(driveError))
+        return
+      }
+    }
+
+    const folderPath = useDrive ? driveFolderPath(location) : []
 
     for (const file of files) {
       const extension = getExtension(file.name)
@@ -312,22 +389,41 @@ export function useWorkspace() {
         continue
       }
 
-      // لا نستخدم الاسم العربي أو المسافات في مفتاح Storage إطلاقًا.
-      // الاسم الأصلي يبقى محفوظًا في documents.original_name/display_name فقط.
-      const storageObjectName = `${crypto.randomUUID()}.${extension}`
-      const storagePath = `${user.id}/${crypto.randomUUID()}/${storageObjectName}`
-      const { error: storageError } = await supabase.storage
-        .from(STORAGE_BUCKET)
-        .upload(storagePath, file, {
-          contentType: mimeType,
-          upsert: false,
-          cacheControl: '3600',
-        })
+      let storagePath: string
+      let driveFileId: string | null = null
 
-      if (storageError) {
-        console.error('Storage upload failed', storageError)
-        toast.error(`تعذر رفع ${file.name}: ${storageUploadErrorMessage(storageError.message)}`)
-        continue
+      if (useDrive) {
+        try {
+          driveFileId = await uploadFileToDrive(file, {
+            name: file.name,
+            mimeType,
+            folderPath,
+          })
+        } catch (driveError) {
+          console.error('Google Drive upload failed', driveError)
+          toast.error(`تعذر رفع ${file.name}: ${driveErrorMessage(driveError)}`)
+          if (driveError instanceof DriveError && BLOCKING_DRIVE_ERRORS.has(driveError.code)) break
+          continue
+        }
+        storagePath = `${DRIVE_PATH_PREFIX}${driveFileId}`
+      } else {
+        // لا نستخدم الاسم العربي أو المسافات في مفتاح Storage إطلاقًا.
+        // الاسم الأصلي يبقى محفوظًا في documents.original_name/display_name فقط.
+        const storageObjectName = `${crypto.randomUUID()}.${extension}`
+        storagePath = `${user.id}/${crypto.randomUUID()}/${storageObjectName}`
+        const { error: storageError } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(storagePath, file, {
+            contentType: mimeType,
+            upsert: false,
+            cacheControl: '3600',
+          })
+
+        if (storageError) {
+          console.error('Storage upload failed', storageError)
+          toast.error(`تعذر رفع ${file.name}: ${storageUploadErrorMessage(storageError.message)}`)
+          continue
+        }
       }
 
       const { data, error: insertError } = await supabase
@@ -351,7 +447,8 @@ export function useWorkspace() {
 
       if (insertError) {
         console.error('Document metadata insert failed', insertError)
-        await supabase.storage.from(STORAGE_BUCKET).remove([storagePath])
+        if (driveFileId) await deleteDriveFile(driveFileId)
+        else await supabase.storage.from(STORAGE_BUCKET).remove([storagePath])
         toast.error(`تم رفع الملف إلى التخزين لكن تعذر حفظ بياناته: ${file.name}`)
         continue
       }
@@ -362,7 +459,9 @@ export function useWorkspace() {
       }))
       toast.success(`تم رفع ${file.name}`)
     }
-  }, [user])
+
+    if (useDrive) void refreshDriveQuota()
+  }, [driveFolderPath, user])
 
   const toggleFavorite = useCallback(async (documentId: string) => {
     const document = workspace.documents.find((item) => item.id === documentId)
@@ -444,6 +543,29 @@ export function useWorkspace() {
       return
     }
 
+    if (isDrivePath(document.storage_path)) {
+      if (!isDriveConfigured) {
+        toast.error('هذا الملف محفوظ في قوقل درايف، وربط الدرايف غير مفعّل في إعدادات الموقع')
+        return
+      }
+
+      // يبدأ طلب الوصول فورًا داخل حدث الضغط، ثم نعرض حالة التحميل.
+      const download = downloadFileFromDrive(driveFileIdFromPath(document.storage_path))
+      const toastId = toast.loading('جاري تجهيز الملف...')
+      try {
+        const blob = await download
+        void supabase.rpc('log_document_download', { p_document_id: document.id })
+        const url = URL.createObjectURL(blob)
+        triggerDownload(url, document.display_name)
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+        toast.dismiss(toastId)
+      } catch (driveError) {
+        console.error('Google Drive download failed', driveError)
+        toast.error(`تعذر تنزيل الملف: ${driveErrorMessage(driveError)}`, { id: toastId })
+      }
+      return
+    }
+
     const { data, error: signedUrlError } = await supabase.storage
       .from(STORAGE_BUCKET)
       .createSignedUrl(document.storage_path, 60)
@@ -454,12 +576,7 @@ export function useWorkspace() {
     }
 
     void supabase.rpc('log_document_download', { p_document_id: document.id })
-
-    const anchor = window.document.createElement('a')
-    anchor.href = data.signedUrl
-    anchor.download = document.display_name
-    anchor.rel = 'noopener'
-    anchor.click()
+    triggerDownload(data.signedUrl, document.display_name)
   }, [])
 
   const stats = useMemo(() => {
@@ -468,6 +585,13 @@ export function useWorkspace() {
       documents: activeDocuments.length,
       favorites: activeDocuments.filter((item) => item.is_favorite).length,
       storageBytes: activeDocuments.reduce((total, item) => total + item.size_bytes, 0),
+      // ملفات سلة المحذوفات تبقى في التخزين، لذلك تُحسب في المساحة المستخدمة.
+      supabaseBytes: workspace.documents
+        .filter((item) => !isDrivePath(item.storage_path))
+        .reduce((total, item) => total + item.size_bytes, 0),
+      driveBytes: workspace.documents
+        .filter((item) => isDrivePath(item.storage_path))
+        .reduce((total, item) => total + item.size_bytes, 0),
       years: workspace.years.length,
       deleted: workspace.documents.filter((item) => item.is_deleted).length,
     }

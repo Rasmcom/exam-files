@@ -15,8 +15,15 @@ import { Topbar } from '../components/Topbar'
 import { UploadDialog } from '../components/UploadDialog'
 import { WorkspaceView } from '../components/WorkspaceView'
 import { useAuth } from '../contexts/AuthContext'
+import { useDriveState } from '../hooks/useDriveState'
 import { useWorkspace } from '../hooks/useWorkspace'
+import { SUPABASE_FREE_STORAGE_BYTES } from '../lib/constants'
 import { formatFileSize } from '../lib/format'
+import { DEFAULT_DRIVE_QUOTA_BYTES, initDriveForUser, isDriveConfigured } from '../lib/googleDrive'
+
+function formatLimit(bytes: number): string {
+  return formatFileSize(bytes).replace(/\.0 /, ' ')
+}
 
 export function DashboardPage() {
   const { user, signOut } = useAuth()
@@ -47,6 +54,11 @@ export function DashboardPage() {
   const [tabDialogOpen, setTabDialogOpen] = useState(false)
   const [folderDialogOpen, setFolderDialogOpen] = useState(false)
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
+  const drive = useDriveState()
+
+  useEffect(() => {
+    if (user) initDriveForUser(user)
+  }, [user])
 
   const currentYear = workspace.years.find((year) => year.id === selectedYearId)
   const currentSemester = workspace.semesters.find((semester) => semester.id === selectedSemesterId)
@@ -94,10 +106,35 @@ export function DashboardPage() {
     [selectedSemesterId, workspace.tabs],
   )
 
-  const storagePercent = Math.max(
-    1,
-    Math.round((stats.storageBytes / (5 * 1024 * 1024 * 1024)) * 100),
-  )
+  const storageMeter = useMemo(() => {
+    if (isDriveConfigured && drive.quota && !drive.quota.limit) {
+      return {
+        title: 'مساحة قوقل درايف',
+        used: drive.quota.usage,
+        limit: null,
+      }
+    }
+    if (isDriveConfigured) {
+      // عند الاتصال نعرض مساحة الدرايف الفعلية، وقبلها نعرض حجم ملفات المنصة من 15 ج.ب.
+      return {
+        title: 'مساحة قوقل درايف',
+        used: drive.quota ? drive.quota.usage : stats.driveBytes,
+        limit: drive.quota?.limit ?? DEFAULT_DRIVE_QUOTA_BYTES,
+      }
+    }
+    return {
+      title: 'مساحة التخزين',
+      used: stats.supabaseBytes,
+      limit: SUPABASE_FREE_STORAGE_BYTES,
+    }
+  }, [drive.quota, stats.driveBytes, stats.supabaseBytes])
+
+  const storagePercent = storageMeter.limit && storageMeter.used > 0
+    ? Math.max(1, Math.round((storageMeter.used / storageMeter.limit) * 100))
+    : 0
+  const storageCaption = storageMeter.limit
+    ? `${formatFileSize(storageMeter.used)} مستخدمة من ${formatLimit(storageMeter.limit)}`
+    : `${formatFileSize(storageMeter.used)} مستخدمة`
 
   function handleYearChange(yearId: string) {
     setSelectedYearId(yearId)
@@ -151,7 +188,8 @@ export function DashboardPage() {
         onSignOut={signOut}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        storageLabel={formatFileSize(stats.storageBytes)}
+        storageTitle={storageMeter.title}
+        storageCaption={storageCaption}
         storagePercent={storagePercent}
       />
 
@@ -267,7 +305,13 @@ export function DashboardPage() {
                 />
               )}
 
-              {activeView === 'settings' && <SettingsView user={user} />}
+              {activeView === 'settings' && (
+                <SettingsView
+                  user={user}
+                  supabaseBytes={stats.supabaseBytes}
+                  driveBytes={stats.driveBytes}
+                />
+              )}
             </>
           )}
         </main>
