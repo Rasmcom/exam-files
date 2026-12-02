@@ -115,3 +115,69 @@
     width: 100%;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   بطاقة قوقل درايف
+   --------------------------------------------------------------------------- */
+
+.settings-value--spaced {
+  margin-top: 10px;
+}
+
+.drive-quota {
+  margin-top: 12px;
+  padding: 13px;
+  border-radius: 13px;
+  background: #f8f7fb;
+  border: 1px solid #eceaf2;
+}
+
+.drive-quota__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drive-quota__head span {
+  color: var(--muted);
+  font-size: 8.5px;
+}
+
+.drive-quota__head strong {
+  color: #4b4756;
+  font-size: 9.5px;
+}
+
+.drive-quota__track {
+  height: 6px;
+  margin-top: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8e5f2;
+}
+
+.drive-quota__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8061e8, #6389ec);
+}
+
+.drive-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.drive-card__warning {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  color: #8a5a17;
+  background: var(--amber-100);
+  border: 1px solid #f1dfb8;
+  font-size: 8.5px;
+  line-height: 1.8;
+}

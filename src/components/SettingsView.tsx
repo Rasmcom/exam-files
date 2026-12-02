@@ -17,9 +17,18 @@ import {
 import type { User } from '@supabase/supabase-js'
 import toast from 'react-hot-toast'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
-import { DEMO_MODE, STORAGE_BUCKET } from '../lib/constants'
+import { DEMO_MODE, STORAGE_BUCKET, SUPABASE_FREE_STORAGE_BYTES } from '../lib/constants'
+import { formatFileSize } from '../lib/format'
+import { isDriveConfigured } from '../lib/googleDrive'
+import { DriveSettingsCard } from './DriveSettingsCard'
 
-export function SettingsView({ user }: { user: User }) {
+interface SettingsViewProps {
+  user: User
+  supabaseBytes: number
+  driveBytes: number
+}
+
+export function SettingsView({ user, supabaseBytes, driveBytes }: SettingsViewProps) {
   const [portalEmail, setPortalEmail] = useState(user.email || 'غير محدد')
   const [newEmail, setNewEmail] = useState('')
   const [currentPasswordForEmail, setCurrentPasswordForEmail] = useState('')
@@ -369,18 +378,27 @@ export function SettingsView({ user }: { user: User }) {
           </ul>
         </section>
 
+        <DriveSettingsCard driveBytes={driveBytes} />
+
         <section className="settings-card">
           <header>
             <span><CloudCog size={21} /></span>
             <div>
-              <h2>التخزين السحابي</h2>
-              <p>حاوية خاصة للوثائق</p>
+              <h2>{isDriveConfigured ? 'تخزين Supabase (الملفات السابقة)' : 'التخزين السحابي'}</h2>
+              <p>{isDriveConfigured ? 'الملفات المرفوعة قبل ربط الدرايف تبقى هنا' : 'حاوية خاصة للوثائق'}</p>
             </div>
           </header>
           <div className="settings-value">
             <span>اسم الحاوية</span>
             <strong dir="ltr">{STORAGE_BUCKET}</strong>
           </div>
+          <div className="settings-value settings-value--spaced">
+            <span>المساحة المستخدمة</span>
+            <strong>{formatFileSize(supabaseBytes)} من 1 ج.ب</strong>
+          </div>
+          {!isDriveConfigured && supabaseBytes > SUPABASE_FREE_STORAGE_BYTES * 0.8 && (
+            <p className="drive-card__warning">اقتربت المساحة المجانية من الامتلاء. فعّل الحفظ في قوقل درايف.</p>
+          )}
           <ul className="settings-checks">
             <li><FileLock2 size={16} /> الحاوية غير عامة</li>
             <li><KeyRound size={16} /> روابط تنزيل مؤقتة</li>

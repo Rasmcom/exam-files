@@ -17,6 +17,8 @@ import type {
   WorkspaceTab,
 } from '../types/database'
 import { FileTypeIcon } from './FileTypeIcon'
+import { useDriveState } from '../hooks/useDriveState'
+import { isDriveConfigured } from '../lib/googleDrive'
 
 interface UploadDialogProps {
   open: boolean
@@ -61,6 +63,8 @@ export function UploadDialog({
   const [semesterId, setSemesterId] = useState(selectedSemesterId)
   const [tabId, setTabId] = useState(selectedTabId)
   const [folderId, setFolderId] = useState<string | null>(selectedFolderId)
+  const drive = useDriveState()
+  const driveAccount = drive.connectedEmail ?? drive.boundEmail
 
   const availableSemesters = useMemo(
     () => semesters.filter((semester) => semester.academic_year_id === yearId),
@@ -200,7 +204,14 @@ export function UploadDialog({
           <span className="drop-zone__icon"><UploadCloud size={31} /></span>
           <strong>اسحب الملفات هنا أو اضغط للاختيار</strong>
           <span>PDF، Word، Excel، PowerPoint، صور وملفات مضغوطة</span>
-          <small><ShieldCheck size={14} /> الملفات تُحفظ داخل مساحة تخزين خاصة</small>
+          <small>
+            <ShieldCheck size={14} />
+            {isDriveConfigured
+              ? driveAccount
+                ? <>تُحفظ في قوقل درايف: <bdi dir="ltr">{driveAccount}</bdi></>
+                : 'تُحفظ في قوقل درايف الخاص بالمدرسة، وستظهر نافذة قوقل لربط الحساب أول مرة'
+              : 'الملفات تُحفظ داخل مساحة تخزين خاصة'}
+          </small>
         </button>
         <input
           ref={inputRef}

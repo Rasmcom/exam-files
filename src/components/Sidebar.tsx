@@ -27,7 +27,8 @@ interface SidebarProps {
   onSignOut: () => void
   open: boolean
   onClose: () => void
-  storageLabel: string
+  storageTitle: string
+  storageCaption: string
   storagePercent: number
 }
 
@@ -46,7 +47,8 @@ export function Sidebar({
   onSignOut,
   open,
   onClose,
-  storageLabel,
+  storageTitle,
+  storageCaption,
   storagePercent,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(() => {
@@ -148,9 +150,9 @@ export function Sidebar({
           </button>
         </nav>
 
-        <div className="sidebar-storage" title={collapsed ? `مساحة التخزين: ${storagePercent}%` : undefined}>
+        <div className="sidebar-storage" title={collapsed ? `${storageTitle}: ${storagePercent}%` : undefined}>
           <div className="sidebar-storage__head">
-            <span><Cloud size={17} /><span className="sidebar-storage__label"> مساحة التخزين</span></span>
+            <span><Cloud size={17} /><span className="sidebar-storage__label"> {storageTitle}</span></span>
             <strong>{storagePercent}%</strong>
           </div>
           <div className="sidebar-storage__track">
@@ -160,7 +162,7 @@ export function Sidebar({
               transition={{ duration: 0.8, ease: 'easeOut' }}
             />
           </div>
-          <small>{storageLabel} مستخدمة من 5 ج.ب</small>
+          <small>{storageCaption}</small>
         </div>
 
         <div className="sidebar__security" title={collapsed ? 'الحماية مفعّلة' : undefined}>

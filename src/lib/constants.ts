@@ -23,6 +23,9 @@ export const ACCEPTED_EXTENSIONS = [
 
 export const MAX_FILE_SIZE = 50 * 1024 * 1024
 
+// المساحة المجانية لتخزين الملفات في Supabase (منفصلة عن حجم قاعدة البيانات 500 م.ب).
+export const SUPABASE_FREE_STORAGE_BYTES = 1024 * 1024 * 1024
+
 export const DEFAULT_TAB_NAMES = [
   'التعاميم المنظمة',
   'تشكيل اللجان',
