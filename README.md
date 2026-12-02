@@ -117,7 +117,9 @@ VITE_DEMO_MODE=false
 4. من **Clients → Create client**: النوع Web application، وأضف في **Authorized JavaScript origins**:
    - `https://exam-files-five.vercel.app`
    - `http://localhost:5173` (للتجربة المحلية)
-5. انسخ الـ Client ID وضعه في `VITE_GOOGLE_CLIENT_ID` على Vercel، ثم أعد النشر.
+5. انسخ الـ Client ID وضعه في `VITE_GOOGLE_CLIENT_ID` (في `.env.production` أو متغيرات Vercel)، ثم أعد النشر.
+
+> النسخة المنشورة حاليًا تستخدم عميلًا في مشروع Google Cloud «My School Files» وهو في وضع **Testing**؛ لذلك يجب إضافة بريد أي حساب قوقل سيُربط في **Audience → Test users** (المضاف حاليًا: `fofofo8586@gmail.com` و`gassanmzh@gmail.com`).
 
 أول رفع بعد التفعيل يفتح نافذة قوقل لاختيار حساب المدرسة، ويُحفظ هذا الحساب في بيانات حساب المالك؛ أي محاولة لاحقة بحساب مختلف تُرفض حتى لا تتوزع الملفات على أكثر من درايف. يمكن فصل الحساب أو ربطه من صفحة **الإعدادات**.
 
