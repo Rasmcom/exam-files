@@ -20,6 +20,7 @@ import type {
   WorkspaceTab,
 } from '../types/database'
 import { formatFileSize, formatRelativeDate } from '../lib/format'
+import { isDriveConfigured } from '../lib/googleDrive'
 import { FileTypeIcon } from './FileTypeIcon'
 
 interface DashboardHomeProps {
@@ -72,7 +73,7 @@ export function DashboardHome({
     {
       label: 'مساحة التخزين',
       value: formatFileSize(stats.storageBytes),
-      helper: 'من أصل 5 ج.ب',
+      helper: isDriveConfigured ? 'ملفات المنصة في قوقل درايف' : 'من أصل 1 ج.ب',
       icon: HardDrive,
       tone: 'blue',
     },
